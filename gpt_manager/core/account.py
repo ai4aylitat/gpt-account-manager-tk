@@ -5,6 +5,7 @@ from datetime import datetime
 
 from .fury_profile import FuryProfile, ProfileManager, close_browsers, geo_from_proxy
 from .codex_client import CodexClient
+from .account_info import AccountInfoProbe, format_quota, plan_label
 
 BASE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
 
@@ -19,10 +20,12 @@ class GPTAccount:
         self.meta_path = os.path.join(self.dir, "meta.json")
         self.chats_path = os.path.join(self.dir, "chats.json")
         self.models_path = os.path.join(self.dir, "models.json")
+        self.info_path = os.path.join(self.dir, "info.json")
         os.makedirs(self.dir, exist_ok=True)
         self._meta = self._load(self.meta_path, {})
         self._chats = self._load(self.chats_path, {})
         self._models = self._load(self.models_path, [])
+        self._info = self._load(self.info_path, {})
 
     @staticmethod
     def _load(path, default):
@@ -85,6 +88,28 @@ class GPTAccount:
         models = c.list_models()
         self.save_models(models)
         return models
+
+    # ---- 订阅等级 / 额度 ----
+    def info(self):
+        return self._info
+
+    def refresh_info(self):
+        """协议探测订阅等级 + 额度，持久化到 info.json。"""
+        probe = AccountInfoProbe(self.state_path)
+        result = probe.fetch()
+        self._info = result
+        self._save(self.info_path, result)
+        return result
+
+    @property
+    def plan_type(self):
+        return self._info.get("plan", {}).get("plan_type") or ""
+
+    def plan_display(self):
+        return plan_label(self.plan_type)
+
+    def quota_summary(self):
+        return format_quota(self._info.get("quota", {}))
 
     # ---- 对话 ----
     def list_chats(self):

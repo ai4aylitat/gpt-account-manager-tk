@@ -31,6 +31,7 @@ class MainWindow:
         ttk.Button(top, text="关闭浏览器", command=self.on_close_browser).pack(side=tk.LEFT, padx=3)
         ttk.Button(top, text="刷新", command=self._refresh_tree).pack(side=tk.LEFT, padx=3)
         ttk.Button(top, text="更新模型", command=self.on_refresh_models).pack(side=tk.LEFT, padx=3)
+        ttk.Button(top, text="刷新订阅/额度", command=self.on_refresh_info).pack(side=tk.LEFT, padx=3)
         ttk.Button(top, text="删除对话", command=self.on_delete_chat).pack(side=tk.LEFT, padx=3)
         self.status = ttk.Label(top, text="就绪", foreground="green")
         self.status.pack(side=tk.RIGHT, padx=8)
@@ -99,7 +100,8 @@ class MainWindow:
             self.tree.insert("", tk.END, text="（无账号，点新建账号登录）", values=("empty",), tags=("chat",))
             return
         for acc in accounts:
-            node = self.tree.insert("", tk.END, text=f"👤 {acc.display_name} ({acc.email})",
+            tag = f" [{acc.plan_display()}]" if acc.plan_type else ""
+            node = self.tree.insert("", tk.END, text=f"👤 {acc.display_name} ({acc.email}){tag}",
                                     values=("account", acc.account_id), tags=("account",), open=True)
             for chat in sorted(acc.list_chats(), key=lambda c: c.get("updated_at", ""), reverse=True):
                 self.tree.insert(node, tk.END, text=f"💬 {chat['title'][:40]}",
@@ -133,6 +135,19 @@ class MainWindow:
         self.context.insert(tk.END, f"登录态：{'已登录' if acc.logged_in else '未登录'}\n", "info")
         self.context.insert(tk.END, f"对话数：{len(acc.list_chats())}\n", "info")
         if acc.logged_in:
+            info = acc.info() or {}
+            if info.get("ok"):
+                plan = info.get("plan", {})
+                sub = plan.get("subscription_plan") or ""
+                active = plan.get("has_active_subscription")
+                self.context.insert(tk.END,
+                    f"订阅等级：{acc.plan_display()} ({acc.plan_type})"
+                    f"{' | ' + sub if sub else ''}"
+                    f" | 有效订阅: {active}\n", "info")
+                self.context.insert(tk.END, f"额度：{acc.quota_summary()}\n", "info")
+                self.context.insert(tk.END, f"信息更新于：{info.get('fetched_at','')}\n", "info")
+            else:
+                self.context.insert(tk.END, "订阅/额度：未缓存，点「刷新订阅/额度」抓取\n", "info")
             models = acc.list_models()
             if models:
                 names = ', '.join(m['model'] for m in models)
@@ -172,6 +187,29 @@ class MainWindow:
     def _after_models(self, acc, models):
         self._set_status(f"已更新 {len(models)} 个模型", "green")
         self._update_model_combo(acc)
+        if self.current_account and self.current_account.account_id == acc.account_id:
+            self._show_account_info(acc)
+
+    def on_refresh_info(self):
+        """协议获取订阅等级 + 额度（wham/usage + accounts/check）。"""
+        if not self.current_account or not self.current_account.logged_in:
+            messagebox.showinfo("提示", "先选一个已登录账号")
+            return
+        acc = self.current_account
+        self._set_status("获取订阅/额度...", "orange")
+        def worker():
+            try:
+                info = acc.refresh_info()
+                self.root.after(0, lambda: self._after_info(acc, info))
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("获取失败", str(e)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _after_info(self, acc, info):
+        if info.get("ok"):
+            self._set_status(f"订阅={acc.plan_display()} 额度={acc.quota_summary()}", "green")
+        else:
+            self._set_status(f"获取失败：{info.get('error','')}", "red")
         if self.current_account and self.current_account.account_id == acc.account_id:
             self._show_account_info(acc)
 
