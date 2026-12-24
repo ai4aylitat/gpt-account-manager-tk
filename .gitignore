@@ -1,0 +1,8 @@
+﻿# runtime data (cookies / profiles / chats) -- never commit
+data/
+profiles/
+fury_profiles/
+__pycache__/
+*.pyc
+.venv/
+*.log
