@@ -81,7 +81,8 @@ class CodexClient:
             headers={"cookie": self._cookie(), "user-agent": UA, "accept": "*/*"},
         )
         try:
-            with op.open(rq, timeout=30) as r:
+            from core.retry import request_with_retry
+            with request_with_retry(op, rq, timeout=30, retries=3) as r:
                 token = json.loads(r.read()).get("accessToken")
                 # 关键：会话轮换，把新 session-token 写回 state.json
                 try:
@@ -106,12 +107,15 @@ class CodexClient:
         os.environ["https_proxy"] = self.proxy
         prots = ["codex-app-server", "codex-client.browser",
                  "openai-product-sku.codex", f"openai-bearer.{token}"]
-        ws = _import_websocket().create_connection(
-            WS_URL, subprotocols=prots,
-            header={"Origin": "https://chatgpt.com", "User-Agent": UA},
-            timeout=180,
+        from core.retry import ws_connect_with_retry
+        return ws_connect_with_retry(
+            lambda: _import_websocket().create_connection(
+                WS_URL, subprotocols=prots,
+                header={"Origin": "https://chatgpt.com", "User-Agent": UA},
+                timeout=180,
+            ),
+            retries=3,
         )
-        return ws
 
     @staticmethod
     def _send(ws, method, params, mid=None):

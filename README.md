@@ -1,62 +1,86 @@
-# GPT Account Manager (Tkinter)
+# Account & Profile Studio (Modular)
 
-独立的 GPT 账号管理 Tkinter 桌面版。基于 Fury Profile Manager（复用其独立 profile 打开能力），
-增加 GPT 账号登录、协议对话、模型管理。
+模块化、可插拔的账号与指纹浏览器工作台。底层是 Fury 指纹档案管理器，
+上层通过账号插件支持 ChatGPT、Claude、Gemini 等任意账号类型。
 
-## 与 Fury Profile Manager 的关系
+## 设计
 
-- **Fury Profile Manager** = 指纹浏览器档案基建：创建档案 → 打开 → 固化 → 跨机复制
-- **GPT Account Manager (Tkinter)** = 在其基础上加料：登录 / 协议对话 / 模型列表
-- 浏览器打开 = 复用 `fury_profile.FuryProfile.launch()`（独立 profile + seed + persona + GeoIP）
+```
+Profile (Fury 指纹浏览器环境，独立可迁移)
+   ▲ profile_id（可空）
+   │
+Account (归属某账号类型插件；可绑定 profile，也可纯协议/导入无 profile)
+   ▲ account_id
+   │
+Chat (对话档案)
+```
 
-## 功能
-
-- **多账号树**：左栏 账号 → 对话树；右栏对话上下文
-- **Fury 登录**：有界面登录（邮箱 + 密码 + TOTP 2FA），完成后保存 cookie、抓模型、关浏览器
-- **协议对话**：WebSocket JSON-RPC（`wss://codex-cloud-backend.chatgpt.com/`），
-  新建对话 / 续接对话 / 流式回复 / 本地对话档案
-- **模型管理**：`models.json` 持久化，登录时抓，可手动更新，聊天时下拉选
-- **订阅等级 / 额度**：纯协议探测（`/api/auth/session` JWT + `/backend-api/accounts/check/v4-2023-04-27` + `/backend-api/wham/usage`），结果存 `info.json`，顶栏「刷新订阅/额度」手动刷新
-- **打开浏览器**：复用 Fury Profile Manager 的独立 profile，cookie 注入保证登录态
+- 一个 Profile 可挂多个账号（同设备多账号/多站点）
+- 一个账号可以没有 Profile（协议加载或 cookie 导入）
+- 账号类型由插件决定，新增站点只需实现 `AccountPlugin` 并放到 `plugins/<type>/`
 
 ## 目录
 
 ```
-gpt-account-manager-tk/
-├── main.py
-├── gpt_manager/
-│   ├── core/
-│   │   ├── fury_profile.py    # 复用 Fury Profile Manager 的档案核心（同一份代码）
-│   │   ├── codex_client.py    # Codex WS 协议客户端
-│   │   ├── account_info.py    # 订阅等级 + 额度协议探测
-│   │   └── account.py         # GPTAccount + AccountManager（登录 / 对话 / 模型）
-│   └── ui/main_window.py      # Tkinter 左右分栏
-├── data/<account_id>/          # state.json / meta.json / chats.json / models.json / info.json
-└── fury_profiles/<account_id>/ # Fury 档案（config/persona/profile/state/fingerprint）
+core/
+├── fury_profile.py    # Fury 档案底层（seed/persona/profile/state/指纹）
+├── node_info.py       # 节点记录与迁移提示（IP/国家/城市/时区/代理）
+├── storage.py         # 统一档案布局
+├── plugin_base.py     # AccountPlugin 抽象基类 + 通用 Account
+├── plugin_registry.py # 自动发现 plugins/<type>/
+├── manager.py         # 顶层管理器 + 旧数据迁移
+├── session_store.py   # 会话轮换写回
+└── retry.py           # SSL EOF / 代理抖动重试
+plugins/
+├── gpt/               # ChatGPT/Codex 完整实现（Fury 登录 + WS 协议 + 订阅/额度）
+├── claude/            # 骨架
+└── gemini/            # 骨架
+ui/main_window.py      # 三层树 + 插件选择 + 节点提示
 ```
+
+## 数据布局
+
+```
+data/
+├── profiles/<profile_id>/
+│   ├── config.json        # seed / cdp_port / persona_rel / geo
+│   ├── node.json          # 节点记录 + 使用历史（迁移参考）
+│   ├── persona.json       # 设备画像副本
+│   ├── profile/           # Fury --user-data-dir
+│   ├── state.json
+│   └── fingerprint.json
+└── accounts/<type>/<account_id>/
+    ├── meta.json          # email / profile_id（可空）/ 插件元数据
+    ├── state.json         # cookie
+    ├── chats.json         # 对话
+    └── extra.json         # 插件自定义（models / info）
+```
+
+## Profile 迁移
+
+导出：`选中 Profile → 导出 Profile → zip`，另一台电脑 `导入 Profile`。
+zip 含 seed、persona、profile、state、fingerprint、node.json，指纹不变。
+节点提示：打开时对比 `node.json` 记录与当前出口 IP，不一致会提示切换回原节点。
 
 ## 运行
 
-依赖：`websocket-client`、`playwright`、`pyotp`（见 `requirements.txt`）。
-
 ```bash
 pip install -r requirements.txt
-python main.py
-```
-
-或直接双击 / 执行 `run.bat`（自动优先使用 Python 3.12 路径）。
-
-注意：如果 `python` 指向的系统解释器缺少依赖（例如 IDA 自带的 Python 3.11），
-`main.py` 会打印当前解释器路径和缺失依赖并退出，不会抛 traceback。
-此时用 `run.bat`，或显式用 Python 3.12 运行：
-
-```powershell
+.\run.bat
+# 或
 & "C:\Users\kkos-leo\AppData\Local\Programs\Python\Python312\python.exe" main.py
 ```
 
-## 关键流程
+`python main.py` 会检查依赖（`websocket-client` / `playwright` / `pyotp`），
+若系统 `python` 指向缺依赖的解释器（如 IDA 3.11），打印修复指引而非 traceback。
 
-1. 新建账号登录 → 填邮箱/密码/2FA → `AccountManager.login_fury()`
-2. 登录成功 → `state.json` 保存 → `refresh_models()` → `FuryProfile.solidify()`
-3. 发消息 → `CodexClient.chat(message, thread_id)` → 流式 reply → `chats.json`
-4. 打开浏览器 → `AccountManager.launch_browser(account, url)` → `account.open_browser()` → FuryProfile.launch + cookie 注入
+## 扩展新账号类型
+
+在 `plugins/<type>/__init__.py` 定义继承 `AccountPlugin` 的类，设置 `type_id` 并实现：
+`make_account_id` / `login_fury` / `client` / `chat`（可选 `refresh_models` / `refresh_info`）。
+重启后自动注册到「新建账号」下拉框与左栏账号树。
+
+## SSL EOF 处理
+
+`core/retry.py` 对 `UNEXPECTED_EOF_WHILE_READING`、连接重置、502/503/504 做 3 次退避重试。
+若代理节点本身不可用（如 clash-verge 节点超时），仍需切换节点。

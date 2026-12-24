@@ -41,7 +41,8 @@ def _decode_jwt_claims(token):
 def _get(op, url, headers, timeout=30, state_path=None):
     h = {"User-Agent": UA, "Accept": "application/json", **headers}
     try:
-        r = op.open(urllib.request.Request(url, headers=h), timeout=timeout)
+        from core.retry import request_with_retry
+        r = request_with_retry(op, urllib.request.Request(url, headers=h), timeout=timeout, retries=3)
         if state_path:
             try:
                 from .session_store import apply_set_cookie
