@@ -37,8 +37,21 @@ gpt-account-manager-tk/
 
 ## 运行
 
+依赖：`websocket-client`、`playwright`、`pyotp`（见 `requirements.txt`）。
+
 ```bash
+pip install -r requirements.txt
 python main.py
+```
+
+或直接双击 / 执行 `run.bat`（自动优先使用 Python 3.12 路径）。
+
+注意：如果 `python` 指向的系统解释器缺少依赖（例如 IDA 自带的 Python 3.11），
+`main.py` 会打印当前解释器路径和缺失依赖并退出，不会抛 traceback。
+此时用 `run.bat`，或显式用 Python 3.12 运行：
+
+```powershell
+& "C:\Users\kkos-leo\AppData\Local\Programs\Python\Python312\python.exe" main.py
 ```
 
 ## 关键流程

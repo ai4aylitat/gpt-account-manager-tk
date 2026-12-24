@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 """Codex 协议客户端：纯 WebSocket JSON-RPC，不依赖浏览器。"""
-import os, json, uuid, time, urllib.request, websocket
+import os, json, uuid, time, urllib.request
+
+
+def _import_websocket():
+    try:
+        import websocket
+        return websocket
+    except ImportError as e:
+        raise RuntimeError(
+            "缺少 websocket-client。请用装有依赖的 Python 3.12 运行，或执行: "
+            "pip install websocket-client"
+        ) from e
 
 PROXY = "http://127.0.0.1:7897"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
@@ -88,7 +99,7 @@ class CodexClient:
         os.environ["https_proxy"] = self.proxy
         prots = ["codex-app-server", "codex-client.browser",
                  "openai-product-sku.codex", f"openai-bearer.{token}"]
-        ws = websocket.create_connection(
+        ws = _import_websocket().create_connection(
             WS_URL, subprotocols=prots,
             header={"Origin": "https://chatgpt.com", "User-Agent": UA},
             timeout=180,

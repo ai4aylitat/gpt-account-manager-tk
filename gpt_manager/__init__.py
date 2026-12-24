@@ -1,1 +1,1 @@
-﻿"""gpt-account-manager-tk"""
+"""gpt-account-manager-tk"""

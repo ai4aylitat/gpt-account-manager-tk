@@ -1,0 +1,3 @@
+websocket-client>=1.9
+playwright>=1.49
+pyotp>=2.9
