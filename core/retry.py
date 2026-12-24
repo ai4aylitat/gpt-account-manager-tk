@@ -37,12 +37,18 @@ def request_with_retry(opener, request, timeout=30, retries=3, backoff=1.5):
 
 
 def ws_connect_with_retry(fn, retries=3, backoff=1.5):
-    """websocket.create_connection 带重试。"""
+    """websocket.create_connection 带重试；token_revoked 不重试并给明确提示。"""
     last = None
     for i in range(retries):
         try:
             return fn()
         except Exception as e:
+            msg = str(e)
+            if "token_revoked" in msg or "401 Unauthorized" in msg:
+                raise RuntimeError(
+                    "accessToken 已被服务端撤销（token_revoked）。"
+                    "请重新用 Fury 登录该账号以刷新会话。"
+                ) from e
             if is_retryable(e) and i < retries - 1:
                 last = e
                 time.sleep(backoff * (i + 1))
