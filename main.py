@@ -27,6 +27,10 @@ def check_deps():
 if __name__ == "__main__":
     if not check_deps():
         sys.exit(1)
+    # 启动检测 Fury；缺失时自动安装到项目同目录 fury/
+    from core.fury_profile import ensure_fury
+    if not ensure_fury():
+        print("[Fury] 安装失败，浏览器功能不可用；协议功能仍可使用")
     import tkinter as tk
     from ui.main_window import MainWindow
     root = tk.Tk()

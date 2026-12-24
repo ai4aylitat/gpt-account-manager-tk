@@ -62,6 +62,16 @@ data/
 zip 含 seed、persona、profile、state、fingerprint、node.json，指纹不变。
 节点提示：打开时对比 `node.json` 记录与当前出口 IP，不一致会提示切换回原节点。
 
+## Fury 依赖（启动自动检测/安装）
+
+Fury 反检测浏览器默认安装在**项目同目录 `fury/`**（含 `install/fury-agent.exe`、
+`core/Fury/chrome.exe`、`persona.json`），不写入 `%APPDATA%`。
+启动时调用 `ensure_fury()` 检测，缺失自动从官方 GitHub Release 下载安装
+（Fury 0.10.3，AGPL，约 170MB）。可用环境变量 `FURY_HOME` 覆盖安装目录。
+
+`fury/` 已加入 `.gitignore`，不上传源码仓库；换机时自动安装或复制整个 `fury/` 目录。
+仅使用协议对话/订阅额度探测时不需要 Fury。
+
 ## 运行
 
 ```bash

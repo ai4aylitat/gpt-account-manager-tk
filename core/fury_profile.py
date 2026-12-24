@@ -12,7 +12,8 @@
 """
 import os, sys, json, time, hashlib, shutil, subprocess, urllib.request
 
-FURY_HOME = os.environ.get("FURY_HOME", r"C:\Users\kkos-leo\Downloads\fury")
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FURY_HOME = os.environ.get("FURY_HOME", os.path.join(PROJECT_ROOT, "fury"))
 DEFAULT_AGENT = os.environ.get("FURY_AGENT", os.path.join(FURY_HOME, "install", "fury-agent.exe"))
 DEFAULT_PERSONA = os.environ.get("FURY_PERSONA", os.path.join(FURY_HOME, "persona.json"))
 DEFAULT_PROXY = "http://127.0.0.1:7897"
@@ -28,10 +29,23 @@ def fury_status():
         missing.append(f"fury-agent.exe ({DEFAULT_AGENT})")
     if not os.path.exists(DEFAULT_PERSONA):
         missing.append(f"persona.json ({DEFAULT_PERSONA})")
+    if not os.path.exists(os.path.join(FURY_HOME, "core", "Fury", "chrome.exe")):
+        missing.append("core/Fury/chrome.exe (Fury Chromium 核心)")
     if missing:
-        return False, ("缺少 Fury 组件: " + ", ".join(missing) +
-                       "\n请运行 python scripts/install_fury.py 或设置 FURY_HOME 环境变量")
-    return True, f"Fury 就绪 ({DEFAULT_AGENT})"
+        return False, ("缺少 Fury 组件: " + ", ".join(missing))
+    return True, f"Fury 就绪 ({FURY_HOME})"
+
+
+def ensure_fury(log=print):
+    """启动时检测 Fury，缺失则自动安装到项目同目录 fury/。"""
+    ok, msg = fury_status()
+    if ok:
+        log(f"[Fury] {msg}")
+        return True
+    log(f"[Fury] {msg}")
+    log(f"[Fury] 自动安装到 {FURY_HOME} ...")
+    from scripts.install_fury import install
+    return install(log=log)
 
 
 def load_json(path, default=None):
@@ -155,11 +169,14 @@ class FuryProfile:
                 })
                 save_json(self.node_path, self.node)
 
+        core = os.path.join(FURY_HOME, "core", "Fury", "chrome.exe")
         cmd = [agent_path, "launch", persona,
                "--seed", str(c["seed"]), "--proxy", c.get("proxy", DEFAULT_PROXY),
                "--country", c["country"], "--timezone", c["timezone"], "--lang", c["lang"],
                "--profile-dir", self.profile_dir, "--debug-port", str(port),
                "--profile-name", f"Fury-{self.profile_id}", "--url", url]
+        if os.path.exists(core):
+            cmd += ["--core", core]
         log(f"[launch] {self.profile_id} seed={c['seed']} cdp={port} node={self.node_summary}")
         proc = subprocess.Popen(cmd)
         import threading
