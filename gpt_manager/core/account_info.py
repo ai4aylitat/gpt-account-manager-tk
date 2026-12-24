@@ -38,10 +38,16 @@ def _decode_jwt_claims(token):
         return {}
 
 
-def _get(op, url, headers, timeout=30):
+def _get(op, url, headers, timeout=30, state_path=None):
     h = {"User-Agent": UA, "Accept": "application/json", **headers}
     try:
         r = op.open(urllib.request.Request(url, headers=h), timeout=timeout)
+        if state_path:
+            try:
+                from .session_store import apply_set_cookie
+                apply_set_cookie(state_path, r.headers.get_all("Set-Cookie"))
+            except Exception:
+                pass
         return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         try:
@@ -199,8 +205,8 @@ class AccountInfoProbe:
         op = self._opener()
         errors = []
 
-        # 1. session -> accessToken
-        st, body = _get(op, SESSION_URL, {"cookie": cookie})
+        # 1. session -> accessToken（同步写回轮换后的 session cookie）
+        st, body = _get(op, SESSION_URL, {"cookie": cookie}, state_path=self.state_path)
         if st != 200:
             return {"ok": False, "error": f"session HTTP {st}: {body[:200]}", "plan": {}, "quota": {}}
         try:
@@ -213,12 +219,14 @@ class AccountInfoProbe:
         claims = _decode_jwt_claims(at)
         auth = _as_dict(claims.get("https://api.openai.com/auth"))
         acct = str(auth.get("chatgpt_account_id") or "")
+        # 用轮换后的最新 cookie 请求后续接口
+        cookie = _cookie_header(json.load(open(self.state_path, encoding="utf-8-sig")))
 
         # 2. accounts/check
         st, body = _get(op, CHECK_URL, {
             "cookie": cookie, "Authorization": f"Bearer {at}",
             "Chatgpt-Account-Id": acct,
-        })
+        }, state_path=self.state_path)
         check_body = {}
         if st == 200:
             try: check_body = json.loads(body)
@@ -231,7 +239,7 @@ class AccountInfoProbe:
         st, body = _get(op, USAGE_URL, {
             "cookie": cookie, "Authorization": f"Bearer {at}",
             "Chatgpt-Account-Id": acct, "User-Agent": CODEX_UA,
-        })
+        }, state_path=self.state_path)
         quota = {}
         if st == 200:
             try: quota = parse_quota(json.loads(body))

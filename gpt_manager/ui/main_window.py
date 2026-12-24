@@ -181,7 +181,7 @@ class MainWindow:
                 models = acc.refresh_models()
                 self.root.after(0, lambda: self._after_models(acc, models))
             except Exception as e:
-                self.root.after(0, lambda: messagebox.showerror("更新失败", str(e)))
+                self.root.after(0, lambda err=str(e): messagebox.showerror("更新失败", err))
         threading.Thread(target=worker, daemon=True).start()
 
     def _after_models(self, acc, models):
@@ -202,7 +202,7 @@ class MainWindow:
                 info = acc.refresh_info()
                 self.root.after(0, lambda: self._after_info(acc, info))
             except Exception as e:
-                self.root.after(0, lambda: messagebox.showerror("获取失败", str(e)))
+                self.root.after(0, lambda err=str(e): messagebox.showerror("获取失败", err))
         threading.Thread(target=worker, daemon=True).start()
 
     def _after_info(self, acc, info):
@@ -258,7 +258,7 @@ class MainWindow:
                         ok = self.mgr.login_pure(acc, email, pw, totp, log=lambda s: self.root.after(0, lambda: self._set_status(s, "orange")))
                     self.root.after(0, lambda: self._after_login(acc, ok))
                 except Exception as e:
-                    self.root.after(0, lambda: messagebox.showerror("登录失败", str(e)))
+                    self.root.after(0, lambda err=str(e): messagebox.showerror("登录失败", err))
             threading.Thread(target=worker, daemon=True).start()
 
         ttk.Button(dlg, text="登录", command=do_login).pack(pady=8)
@@ -329,7 +329,7 @@ class MainWindow:
                               title=msg[:30] if new_thread else None)
                 self.root.after(0, lambda: self._after_send(new_tid, result))
             except Exception as e:
-                self.root.after(0, lambda: messagebox.showerror("发送失败", str(e)))
+                self.root.after(0, lambda err=str(e): messagebox.showerror("发送失败", err))
             finally:
                 self.root.after(0, lambda: setattr(self, "busy", False))
 

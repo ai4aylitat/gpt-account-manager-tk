@@ -83,6 +83,13 @@ class CodexClient:
         try:
             with op.open(rq, timeout=30) as r:
                 token = json.loads(r.read()).get("accessToken")
+                # 关键：会话轮换，把新 session-token 写回 state.json
+                try:
+                    from .session_store import apply_set_cookie
+                    apply_set_cookie(self.state_path, r.headers.get_all("Set-Cookie"))
+                    self._load_state()
+                except Exception:
+                    pass
         finally:
             for k, v in old.items():
                 if v is None:

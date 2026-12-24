@@ -152,18 +152,9 @@ class GPTAccount:
                   "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"):
             os.environ.pop(k, None)
         from playwright.sync_api import sync_playwright
-        state = GPTAccount._load(state_path, {})
-        cookies = []
-        for c in state.get("cookies", []):
-            item = {"name": c["name"], "value": c["value"],
-                    "domain": c["domain"], "path": c.get("path", "/")}
-            if c.get("expires") and c["expires"] > 0:
-                item["expires"] = c["expires"]
-            for k in ("httpOnly", "secure"):
-                if k in c: item[k] = c[k]
-            if c.get("sameSite") in ("Lax", "Strict", "None"):
-                item["sameSite"] = c["sameSite"]
-            cookies.append(item)
+        from .session_store import load_state, playwright_cookies, save_state_atomic
+        state = load_state(state_path)
+        cookies = playwright_cookies(state)
         for _ in range(30):
             time.sleep(1)
             try:
@@ -180,6 +171,12 @@ class GPTAccount:
                 page = ctx.pages[0] if ctx.pages else ctx.new_page()
                 if "chatgpt.com" in page.url or "auth.openai.com" in page.url:
                     page.reload(timeout=30000)
+                    time.sleep(2)
+                    # 浏览器刷新会触发会话轮换，把最新 cookie 回写，避免协议/浏览器版本不一致
+                    try:
+                        save_state_atomic(state_path, ctx.storage_state())
+                    except Exception:
+                        pass
                 browser.close()
         except Exception:
             pass
