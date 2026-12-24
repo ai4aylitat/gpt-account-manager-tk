@@ -12,12 +12,26 @@
 """
 import os, sys, json, time, hashlib, shutil, subprocess, urllib.request
 
-DEFAULT_AGENT = r"C:\Users\kkos-leo\Downloads\fury\install\fury-agent.exe"
-DEFAULT_PERSONA = r"C:\Users\kkos-leo\Downloads\fury\persona.json"
+FURY_HOME = os.environ.get("FURY_HOME", r"C:\Users\kkos-leo\Downloads\fury")
+DEFAULT_AGENT = os.environ.get("FURY_AGENT", os.path.join(FURY_HOME, "install", "fury-agent.exe"))
+DEFAULT_PERSONA = os.environ.get("FURY_PERSONA", os.path.join(FURY_HOME, "persona.json"))
 DEFAULT_PROXY = "http://127.0.0.1:7897"
 DEFAULT_URL = "https://chatgpt.com/"
 
 from .node_info import current_node, migration_hint, format_node
+
+
+def fury_status():
+    """检测 Fury 是否就绪，返回 (ok, message)。"""
+    missing = []
+    if not os.path.exists(DEFAULT_AGENT):
+        missing.append(f"fury-agent.exe ({DEFAULT_AGENT})")
+    if not os.path.exists(DEFAULT_PERSONA):
+        missing.append(f"persona.json ({DEFAULT_PERSONA})")
+    if missing:
+        return False, ("缺少 Fury 组件: " + ", ".join(missing) +
+                       "\n请运行 python scripts/install_fury.py 或设置 FURY_HOME 环境变量")
+    return True, f"Fury 就绪 ({DEFAULT_AGENT})"
 
 
 def load_json(path, default=None):
